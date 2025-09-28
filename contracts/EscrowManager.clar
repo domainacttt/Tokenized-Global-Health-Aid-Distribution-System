@@ -1,0 +1,261 @@
+(define-constant ERR-NOT-AUTHORIZED u100)
+(define-constant ERR-INVALID-PROPOSAL-ID u101)
+(define-constant ERR-INVALID-AMOUNT u102)
+(define-constant ERR-INVALID-MILESTONE u103)
+(define-constant ERR-INVALID-RECIPIENT u104)
+(define-constant ERR-ESCROW-NOT-FOUND u105)
+(define-constant ERR-ESCROW-ALREADY-RELEASED u106)
+(define-constant ERR-INSUFFICIENT-FUNDS u107)
+(define-constant ERR-INVALID-ORACLE u108)
+(define-constant ERR-VERIFICATION-FAILED u109)
+(define-constant ERR-INVALID-TIMESTAMP u110)
+(define-constant ERR-INVALID-SIGNATURE-COUNT u111)
+(define-constant ERR-MULTI-SIG-NOT-MET u112)
+(define-constant ERR-INVALID-STATUS u113)
+(define-constant ERR-TRANSFER-FAILED u114)
+(define-constant ERR-INVALID-TOKEN-CONTRACT u115)
+(define-constant ERR-INVALID-AUDIT-CONTRACT u116)
+(define-constant ERR-INVALID-RECIPIENT-REG u117)
+(define-constant ERR-INVALID-PROPOSAL-CONTRACT u118)
+(define-constant ERR-INVALID-VOTING-CONTRACT u119)
+(define-constant ERR-INVALID-ORACLE-CONTRACT u120)
+(define-constant ERR-MAX-ESCROWS-EXCEEDED u121)
+(define-constant ERR-INVALID-MIN-RELEASE-AMOUNT u122)
+(define-constant ERR-INVALID-MAX-RELEASE-AMOUNT u123)
+(define-constant ERR-INVALID-LOCK-PERIOD u124)
+(define-constant ERR-INVALID-RELEASE-THRESHOLD u125)
+(define-constant ERR-INVALID-MULTI-SIG-THRESHOLD u126)
+(define-constant ERR-INVALID-ESCROW-TYPE u127)
+(define-constant ERR-INVALID-CURRENCY u128)
+(define-constant ERR-INVALID-LOCATION u129)
+(define-constant ERR-INVALID-MILESTONE-COUNT u130)
+(define-data-var next-escrow-id uint u0)
+(define-data-var max-escrows uint u10000)
+(define-data-var creation-fee uint u500)
+(define-data-var token-contract principal 'SP000000000000000000002Q6VF78.aid-token)
+(define-data-var audit-contract principal 'SP000000000000000000002Q6VF78.audit-log)
+(define-data-var recipient-reg-contract principal 'SP000000000000000000002Q6VF78.recipient-registry)
+(define-data-var proposal-contract principal 'SP000000000000000000002Q6VF78.proposal-system)
+(define-data-var voting-contract principal 'SP000000000000000000002Q6VF78.voting-mechanism)
+(define-data-var oracle-contract principal 'SP000000000000000000002Q6VF78.verification-oracle)
+(define-data-var multi-sig-threshold uint u3)
+(define-map escrows
+  uint
+  {
+    proposal-id: uint,
+    amount: uint,
+    recipient: principal,
+    milestone: uint,
+    timestamp: uint,
+    creator: principal,
+    status: (string-ascii 20),
+    escrow-type: (string-ascii 50),
+    currency: (string-ascii 20),
+    location: (string-utf8 100),
+    release-threshold: uint,
+    lock-period: uint,
+    min-release-amount: uint,
+    max-release-amount: uint,
+    milestone-count: uint
+  }
+)
+(define-map escrow-signatures
+  uint
+  (list 10 principal)
+)
+(define-map escrows-by-proposal
+  uint
+  uint
+)
+(define-read-only (get-escrow (id uint))
+  (map-get? escrows id)
+)
+(define-read-only (get-escrow-signatures (id uint))
+  (map-get? escrow-signatures id)
+)
+(define-read-only (get-escrow-by-proposal (proposal-id uint))
+  (map-get? escrows-by-proposal proposal-id)
+)
+(define-private (validate-proposal-id (id uint))
+  (if (> id u0)
+      (ok true)
+      (err ERR-INVALID-PROPOSAL-ID))
+)
+(define-private (validate-amount (amount uint))
+  (if (> amount u0)
+      (ok true)
+      (err ERR-INVALID-AMOUNT))
+)
+(define-private (validate-milestone (milestone uint))
+  (if (> milestone u0)
+      (ok true)
+      (err ERR-INVALID-MILESTONE))
+)
+(define-private (validate-recipient (recipient principal))
+  (if (not (is-eq recipient tx-sender))
+      (ok true)
+      (err ERR-INVALID-RECIPIENT))
+)
+(define-private (validate-timestamp (ts uint))
+  (if (>= ts block-height)
+      (ok true)
+      (err ERR-INVALID-TIMESTAMP))
+)
+(define-private (validate-signature-count (count uint))
+  (if (<= count u10)
+      (ok true)
+      (err ERR-INVALID-SIGNATURE-COUNT))
+)
+(define-private (validate-status (status (string-ascii 20)))
+  (if (or (is-eq status "locked") (is-eq status "released") (is-eq status "pending"))
+      (ok true)
+      (err ERR-INVALID-STATUS))
+)
+(define-private (validate-escrow-type (type (string-ascii 50)))
+  (if (or (is-eq type "health-aid") (is-eq type "emergency") (is-eq type "development"))
+      (ok true)
+      (err ERR-INVALID-ESCROW-TYPE))
+)
+(define-private (validate-currency (cur (string-ascii 20)))
+  (if (or (is-eq cur "AID") (is-eq cur "STX") (is-eq cur "BTC"))
+      (ok true)
+      (err ERR-INVALID-CURRENCY))
+)
+(define-private (validate-location (loc (string-utf8 100)))
+  (if (and (> (len loc) u0) (<= (len loc) u100))
+      (ok true)
+      (err ERR-INVALID-LOCATION))
+)
+(define-private (validate-min-release-amount (min uint))
+  (if (> min u0)
+      (ok true)
+      (err ERR-INVALID-MIN-RELEASE-AMOUNT))
+)
+(define-private (validate-max-release-amount (max uint))
+  (if (> max u0)
+      (ok true)
+      (err ERR-INVALID-MAX-RELEASE-AMOUNT))
+)
+(define-private (validate-lock-period (period uint))
+  (if (> period u0)
+      (ok true)
+      (err ERR-INVALID-LOCK-PERIOD))
+)
+(define-private (validate-release-threshold (threshold uint))
+  (if (and (> threshold u0) (<= threshold u100))
+      (ok true)
+      (err ERR-INVALID-RELEASE-THRESHOLD))
+)
+(define-private (validate-multi-sig-threshold (threshold uint))
+  (if (and (> threshold u0) (<= threshold u10))
+      (ok true)
+      (err ERR-INVALID-MULTI-SIG-THRESHOLD))
+)
+(define-private (validate-milestone-count (count uint))
+  (if (<= count u20)
+      (ok true)
+      (err ERR-INVALID-MILESTONE-COUNT))
+)
+(define-public (set-multi-sig-threshold (new-threshold uint))
+  (begin
+    (asserts! (is-eq tx-sender (as-contract tx-sender)) (err ERR-NOT-AUTHORIZED))
+    (try! (validate-multi-sig-threshold new-threshold))
+    (var-set multi-sig-threshold new-threshold)
+    (ok true)
+  )
+)
+(define-public (create-escrow
+  (proposal-id uint)
+  (amount uint)
+  (recipient principal)
+  (milestone uint)
+  (escrow-type (string-ascii 50))
+  (currency (string-ascii 20))
+  (location (string-utf8 100))
+  (release-threshold uint)
+  (lock-period uint)
+  (min-release-amount uint)
+  (max-release-amount uint)
+  (milestone-count uint)
+)
+  (let (
+        (next-id (var-get next-escrow-id))
+        (current-max (var-get max-escrows))
+      )
+    (asserts! (< next-id current-max) (err ERR-MAX-ESCROWS-EXCEEDED))
+    (try! (validate-proposal-id proposal-id))
+    (try! (validate-amount amount))
+    (try! (validate-milestone milestone))
+    (try! (validate-recipient recipient))
+    (try! (validate-escrow-type escrow-type))
+    (try! (validate-currency currency))
+    (try! (validate-location location))
+    (try! (validate-release-threshold release-threshold))
+    (try! (validate-lock-period lock-period))
+    (try! (validate-min-release-amount min-release-amount))
+    (try! (validate-max-release-amount max-release-amount))
+    (try! (validate-milestone-count milestone-count))
+    (try! (as-contract (contract-call? .aid-token transfer amount tx-sender (as-contract tx-sender) none)))
+    (map-set escrows next-id
+      {
+        proposal-id: proposal-id,
+        amount: amount,
+        recipient: recipient,
+        milestone: milestone,
+        timestamp: block-height,
+        creator: tx-sender,
+        status: "locked",
+        escrow-type: escrow-type,
+        currency: currency,
+        location: location,
+        release-threshold: release-threshold,
+        lock-period: lock-period,
+        min-release-amount: min-release-amount,
+        max-release-amount: max-release-amount,
+        milestone-count: milestone-count
+      }
+    )
+    (map-set escrows-by-proposal proposal-id next-id)
+    (var-set next-escrow-id (+ next-id u1))
+    (print { event: "escrow-created", id: next-id })
+    (ok next-id)
+  )
+)
+(define-public (add-signature (escrow-id uint))
+  (let ((escrow (map-get? escrows escrow-id)))
+    (match escrow
+      e
+        (begin
+          (asserts! (is-eq (get status e) "locked") (err ERR-INVALID-STATUS))
+          (let ((sigs (default-to (list) (map-get? escrow-signatures escrow-id))))
+            (try! (validate-signature-count (+ (len sigs) u1)))
+            (map-set escrow-signatures escrow-id (append sigs tx-sender))
+            (ok true)
+          )
+        )
+      (err ERR-ESCROW-NOT-FOUND)
+    )
+  )
+)
+(define-public (release-escrow (escrow-id uint))
+  (let ((escrow (map-get? escrows escrow-id)))
+    (match escrow
+      e
+        (begin
+          (asserts! (is-eq (get status e) "locked") (err ERR-ESCROW-ALREADY-RELEASED))
+          (asserts! (>= block-height (+ (get timestamp e) (get lock-period e))) (err ERR-INVALID-TIMESTAMP))
+          (let ((sigs (default-to (list) (map-get? escrow-signatures escrow-id))))
+            (asserts! (>= (len sigs) (var-get multi-sig-threshold)) (err ERR-MULTI-SIG-NOT-MET))
+          )
+          (try! (as-contract (contract-call? .aid-token transfer (get amount e) (as-contract tx-sender) (get recipient e) none)))
+          (map-set escrows escrow-id (merge e { status: "released" }))
+          (print { event: "escrow-released", id: escrow-id })
+          (ok true)
+        )
+      (err ERR-ESCROW-NOT-FOUND)
+    )
+  )
+)
+(define-public (get-escrow-count)
+  (ok (var-get next-escrow-id))
+)
